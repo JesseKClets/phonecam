@@ -151,7 +151,7 @@ final class StreamServer {
                 if client.inFlight >= 5 { client.waitingForKeyframe = true }
                 if client.waitingForKeyframe {
                     guard keyframe, client.inFlight < 5 else {
-                        self.demand.mutate { $0.needsKeyframe = true }
+                        if client.inFlight < 3 { self.askForKeyframe() }
                         continue
                     }
                     client.waitingForKeyframe = false
@@ -160,6 +160,15 @@ final class StreamServer {
             }
         }
     }
+
+    /// Keyframes are large, so a slow connection must not trigger a burst of them.
+    private func askForKeyframe() {
+        let now = DispatchTime.now()
+        guard now >= nextKeyframe else { return }
+        nextKeyframe = now + 0.3
+        demand.mutate { $0.needsKeyframe = true }
+    }
+    private var nextKeyframe = DispatchTime.now()
 
     func send(jpeg: Data) {
         queue.async { [weak self] in

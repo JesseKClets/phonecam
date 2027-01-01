@@ -83,8 +83,14 @@ wait_for(lambda: len(shown) > 60, 30, "video")
 
 def measure(quality, **extra):
     session.control(quality=quality, **extra)
+    began = len(states)
     time.sleep(4)
     shown.clear()
+    try:
+        wait_for(lambda: len(shown) > 20, 40, f"{quality} video")
+    except AssertionError:
+        print("states", [(s["phase"], s["fps"]) for s in states[began:]], phone.call("GET", "/status"))
+        raise
     time.sleep(4)
     times = [item[0] for item in shown]
     gaps = [(b - a) * 1000 for a, b in zip(times, times[1:])]
