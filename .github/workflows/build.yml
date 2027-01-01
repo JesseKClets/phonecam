@@ -1,8 +1,7 @@
 name: Build and test
 on:
   push:
-    branches: [main, master]
-    tags: ['v*']
+    branches: [main]
   workflow_dispatch:
 permissions:
   contents: read
@@ -21,6 +20,7 @@ jobs:
             -destination 'generic/platform=iOS' \
             -derivedDataPath build \
             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            CURRENT_PROJECT_VERSION=${{ github.run_number }} \
             build
       - name: Package IPA
         run: |
@@ -97,10 +97,12 @@ jobs:
             pipewire & sleep 1; wireplumber & sleep 1; pipewire-pulse & sleep 3
             pactl info | grep "Server Name"
             PYTHONPATH=tests python3 -u tests/test_system.py'
+  # Publishes a release when main has a version in project.yml that isn't released yet.
   release:
-    if: startsWith(github.ref, 'refs/tags/v')
-    needs: ipa
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: [ipa, linux]
     runs-on: ubuntu-24.04
+    concurrency: release
     permissions:
       contents: write
     steps:
@@ -111,10 +113,5 @@ jobs:
       - name: Publish the release
         env:
           GH_TOKEN: ${{ github.token }}
-        run: |
-          tar -czf PhoneCam-linux.tar.gz --transform 's,^linux,phonecam-linux,' linux
-          flags=(); [[ $GITHUB_REF_NAME == *-* ]] && flags+=(--prerelease)
-          # The release already exists when it was made on the website.
-          gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1 || gh release create "$GITHUB_REF_NAME" --verify-tag "${flags[@]}" --notes ""
-          gh release edit "$GITHUB_REF_NAME" --title "PhoneCam ${GITHUB_REF_NAME#v}" --notes-file RELEASE.md "${flags[@]}"
-          gh release upload "$GITHUB_REF_NAME" PhoneCam.ipa PhoneCam-linux.tar.gz --clobber
+          BUILD: ${{ github.run_number }}
+        run: ./.github/release.sh

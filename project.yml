@@ -12,8 +12,8 @@ targets:
       path: Generated/Info.plist
       properties:
         CFBundleDisplayName: PhoneCam
-        CFBundleShortVersionString: "2.0"
-        CFBundleVersion: "2"
+        CFBundleShortVersionString: "2.0.1"
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         UILaunchScreen: {}
         NSCameraUsageDescription: Streams the camera to your computer.
         NSMicrophoneUsageDescription: Lets your computer use this iPhone as a microphone.
@@ -28,5 +28,6 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.example.phonecam
         SWIFT_VERSION: "5.0"
+        CURRENT_PROJECT_VERSION: 1  # GitHub fills in its run number
         TARGETED_DEVICE_FAMILY: "1"
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
