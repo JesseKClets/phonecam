@@ -46,4 +46,7 @@ Video over Wi-Fi is not encrypted, so use a network you trust, or a cable.
     python3 tests/test_linux.py
 
 GitHub also runs the Linux app with a real virtual camera and microphone. The iPhone simulator test is started by hand.
+
+To publish a release, raise `CFBundleShortVersionString` in `project.yml`, describe the changes in `RELEASE.md` and merge to `main`. GitHub does the rest.
+
 `phonecam.sh` is the older, simpler script and still works: `./phonecam.sh CODE usb`.
