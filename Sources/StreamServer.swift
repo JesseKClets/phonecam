@@ -45,12 +45,14 @@ final class StreamServer {
     }
 
     let demand = Locked(Demand())
-    let code: String
+    /// Opens the browser stream and nothing else. Changes when computers are forgotten.
+    private(set) var code: String
     let deviceID: String
 
     // All called on the main queue.
     var onDemand: ((Demand) -> Void)?
     var onError: ((String?) -> Void)?
+    var onCode: ((String) -> Void)?
     var onPair: ((_ computer: String, _ reply: @escaping (Bool) -> Void) -> Void)?
     var onPairCancelled: (() -> Void)?
     var onControl: (([String: Any]) -> Void)?
@@ -65,13 +67,15 @@ final class StreamServer {
     init() {
         let defaults = UserDefaults.standard
         let savedCode = defaults.string(forKey: "code")
-        code = savedCode ?? String(format: "%06d", Int.random(in: 0...999_999))
+        code = savedCode ?? Self.newCode()
         if savedCode == nil { defaults.set(code, forKey: "code") }
         let savedID = defaults.string(forKey: "deviceID")
         deviceID = savedID ?? UUID().uuidString
         if savedID == nil { defaults.set(deviceID, forKey: "deviceID") }
         tokens = defaults.stringArray(forKey: "tokens") ?? []
     }
+
+    private static func newCode() -> String { String(format: "%06d", Int.random(in: 0...999_999)) }
 
     // MARK: Lifecycle
 
@@ -137,6 +141,11 @@ final class StreamServer {
             guard let self else { return }
             self.tokens = []
             UserDefaults.standard.removeObject(forKey: "tokens")
+            let old = self.code
+            while self.code == old { self.code = Self.newCode() }
+            let code = self.code
+            UserDefaults.standard.set(code, forKey: "code")
+            DispatchQueue.main.async { [weak self] in self?.onCode?(code) }
             let all = Array(self.clients.values)
             all.forEach { self.drop($0) }
         }
@@ -295,8 +304,6 @@ final class StreamServer {
     private func authorized(_ request: Request, _ client: Client) -> Bool {
         let key = (request.headers["authorization"] ?? "").replacingOccurrences(of: "Bearer ", with: "")
         if tokens.contains(key) { return true }
-        if key == code, !lockedOut { return true }
-        if !key.isEmpty { failures.append(Date()) }
         reply(client, 401, ["error": "not paired"])
         return false
     }

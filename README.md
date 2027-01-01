@@ -38,7 +38,7 @@ Never commit a certificate, profile or password.
 
 ## Privacy
 
-Only computers you allowed can watch, and only while PhoneCam is open on the iPhone. Nothing goes to the internet.
+Only computers you allowed, or a browser with the code from the app's settings, can watch, and only while PhoneCam is open on the iPhone. The code can't change settings or use the microphone. **Forget paired computers** also changes the code. Nothing goes to the internet.
 Video over Wi-Fi is not encrypted, so use a network you trust, or a cable.
 
 ## Tests

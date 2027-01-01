@@ -134,13 +134,22 @@ print("reconnects after the app restarts, still paired")
 
 guesses = engine.Phone("127.0.0.1")
 guesses.token = CODE
-assert guesses.call("GET", "/status"), "the code works before the guessing"
+assert refused(lambda: guesses.call("POST", "/control", {"mic": True})) == 401, "the code can't change settings"
+assert refused(lambda: guesses.stream("/audio")) == 401, "the code can't listen"
+guesses.token = ""
+
+
+def open_browser_stream(code):
+    sock, response = guesses.stream("/" + code)
+    response.close()
+    sock.close()
+
+
+open_browser_stream(CODE)
 for number in range(25):
-    guesses.token = f"{number:06d}"
-    assert refused(lambda: guesses.call("GET", "/status")) == 401
+    assert refused(lambda: open_browser_stream(f"{number:06d}")) == 404
     time.sleep(0.1)  # the app closes each connection after half a second and allows 16 at once
-guesses.token = CODE
-assert refused(lambda: guesses.call("GET", "/status")) == 401, "guessing must lock the code"
+assert refused(lambda: open_browser_stream(CODE)) == 404, "guessing must lock the code"
 assert phone.call("GET", "/status"), "paired computers keep working"
 print("guessing is blocked")
 
@@ -173,5 +182,13 @@ screenshot("pairing")
 asking.kill()
 time.sleep(2)
 screenshot("idle")
-simctl("ui", "booted", "appearance", "dark")
+
+launch()
+wait_for(fresh.hello, 30, "the app answers")
+assert phone.call("GET", "/status"), "still paired before forgetting"
+open_browser_stream(CODE)
+launch("-forgetComputers", "YES")
+wait_for(lambda: refused(lambda: phone.call("GET", "/status")) == 401, 30, "forgets the computer")
+assert refused(lambda: open_browser_stream(CODE)) == 404, "forgetting must change the code"
+print("forgetting also changes the code")
 print("phone tests ok")

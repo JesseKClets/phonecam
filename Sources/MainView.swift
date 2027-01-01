@@ -40,7 +40,10 @@ struct MainView: View {
             Text("This computer will be able to use your camera and microphone whenever PhoneCam is open.")
         }
         #if targetEnvironment(simulator)
-        .task { if UserDefaults.standard.bool(forKey: "openSettings") { showSettings = true } }
+        .task {
+            if UserDefaults.standard.bool(forKey: "openSettings") { showSettings = true }
+            if UserDefaults.standard.bool(forKey: "forgetComputers") { model.server.forgetComputers() }
+        }
         #endif
     }
 
