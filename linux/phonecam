@@ -1,0 +1,129 @@
+#!/usr/bin/env python3
+"""PhoneCam for Linux: use an iPhone as webcam and microphone.
+
+  phonecam                    open the app (window and tray icon)
+  phonecam run                stream without a window
+  phonecam status             show what the phone is doing
+  phonecam set KEY=VALUE ...  change settings while streaming, for example
+                              phonecam set lens=back zoom=2 blur=on mic=on
+
+Keys: lens (front, back, ultrawide), quality (720p30, 1080p30, 1080p60), zoom (1 to 6),
+      exposure (-2 to 2), blur, mic, mirror, torch, locked, dim (on or off)
+"""
+import argparse
+import json
+import signal
+import sys
+import threading
+from pathlib import Path
+
+sys.dont_write_bytecode = True
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import engine  # noqa: E402
+
+SWITCHES = {"blur", "mic", "mirror", "torch", "locked", "dim"}
+NUMBERS = {"zoom", "exposure"}
+CHOICES = {"lens": {"front", "back", "ultrawide"}, "quality": {"720p30", "1080p30", "1080p60"}}
+
+
+def parse_settings(pairs):
+    patch = {}
+    for pair in pairs:
+        key, _, value = pair.partition("=")
+        if key in SWITCHES and value in ("on", "off"):
+            patch[key] = value == "on"
+        elif key in CHOICES and value in CHOICES[key]:
+            patch[key] = value
+        elif key in NUMBERS:
+            try:
+                patch[key] = float(value)
+            except ValueError:
+                sys.exit(f"{key} needs a number, not {value!r}")
+        else:
+            sys.exit(f"Unknown setting: {pair}\n\n{__doc__}")
+    return patch
+
+
+def running_phone():
+    try:
+        saved = json.loads((engine.RUNTIME / "phone.json").read_text())
+        phone = engine.Phone(saved["host"], saved["port"])
+        phone.token = engine.load_config()["tokens"][saved["id"]]
+        return phone
+    except (OSError, ValueError, KeyError):
+        sys.exit("PhoneCam isn't streaming. Start it first.")
+
+
+def show(status):
+    for key, value in status.items():
+        if value != "" and not isinstance(value, list):
+            text = {True: "on", False: "off"}.get(value, value) if isinstance(value, bool) else value
+            print(f"{key:10} {text}")
+
+
+def only_one():
+    """Two copies would fight over the virtual camera."""
+    import fcntl
+    lock = open(engine.runtime_dir() / "lock", "w")
+    try:
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError:
+        sys.exit("PhoneCam is already running. Look for its icon in the tray.")
+    return lock
+
+
+def run(arguments):
+    output = ["-f", "rawvideo", "-y", arguments.output] if arguments.output else None
+    last = [None]
+
+    def report(state):
+        line = state["camera_error"] or state["message"]
+        if line != last[0]:
+            last[0] = line
+            print(line, flush=True)
+
+    done = threading.Event()
+    for name in (signal.SIGINT, signal.SIGTERM):
+        signal.signal(name, lambda *_: done.set())
+    config = engine.load_config()
+    if arguments.size:
+        config["size"] = arguments.size
+    print("PhoneCam is starting. Press Ctrl+C to stop.", flush=True)
+    session = engine.Engine(config, host=arguments.host, output=output, usb=not arguments.no_usb, on_state=report).start()
+    done.wait()
+    session.close()
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("command", nargs="?", default="app", choices=["app", "run", "status", "set"])
+    parser.add_argument("settings", nargs="*", metavar="KEY=VALUE")
+    parser.add_argument("--host", default="", help="connect to this address instead of searching")
+    parser.add_argument("--no-usb", action="store_true", help="only use Wi-Fi")
+    parser.add_argument("--hidden", action="store_true", help="start in the tray")
+    parser.add_argument("--size", default="", choices=["", "1280x720", "1920x1080"], help="size of the virtual camera")
+    parser.add_argument("--output", default="", help=argparse.SUPPRESS)
+    arguments = parser.parse_args()
+
+    if arguments.command in ("status", "set"):
+        phone = running_phone()
+        patch = parse_settings(arguments.settings)
+        try:
+            show(phone.call("POST", "/control", patch) if arguments.command == "set" else phone.call("GET", "/status"))
+        except (OSError, engine.Refused) as error:
+            sys.exit(f"The phone didn't answer: {error}")
+        return
+    if not engine.shutil.which("ffmpeg"):
+        sys.exit("ffmpeg is missing. Install it: sudo pacman -S ffmpeg")
+    lock = only_one()  # noqa: F841  kept open while running
+    if arguments.command == "app":
+        try:
+            import gui
+        except ImportError:
+            sys.exit("The window needs PyQt6: sudo pacman -S python-pyqt6\nOr run without a window: phonecam run")
+        sys.exit(gui.main(arguments))
+    run(arguments)
+
+
+if __name__ == "__main__":
+    main()

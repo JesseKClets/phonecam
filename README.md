@@ -1,32 +1,49 @@
 # PhoneCam
 
-Streams an iPhone camera to a Linux virtual webcam. Needs iOS 17 or newer. Video only.
+<img src="linux/phonecam.png" width="96" alt="PhoneCam icon">
 
-## Build
-Push this folder to a GitHub repo. Open Actions > Build IPA, then download `PhoneCam-ipa`
-from the finished run and unzip it to get the unsigned `PhoneCam.ipa`.
+Use an iPhone as webcam and microphone on Linux, over a cable or Wi-Fi.
 
-    git init -b main && git add . && git commit -m "PhoneCam"
-    git remote add origin YOUR-REPO-URL && git push -u origin main
+- Finds the phone by itself. The first time, tap **Allow** on the iPhone.
+- Hardware H.264 at 720p, 1080p or 1080p 60 fps
+- Front, back and ultra wide camera, zoom, tap to focus, brightness, focus lock, light, mirror
+- Background blur on the phone, so it works in every app
+- iPhone as microphone
+- Dim mode: black screen, still streaming
+- Linux window and tray icon. The webcam stays available when the phone is away.
 
-## Sign and install with your own certificate
-You need the `.p12`, its password and the matching `.mobileprovision`.
-The profile must include your iPhone's UDID, unless it is an enterprise profile.
+Needs iOS 17 or newer, and Linux with PipeWire or PulseAudio.
 
-On the iPhone: import the certificate files and the IPA into your signing app, then sign and install.
+## Linux
 
-On Linux, with `zsign` and `ideviceinstaller`:
+    git clone https://github.com/JesseKClets/phonecam
+    cd phonecam
+    ./linux/install.sh              # add --autostart to start at login
+
+Open PhoneCam from your launcher, then pick **Phone** as camera and **PhoneCam_Microphone** as microphone.
+
+Without a window: `phonecam run`. To change settings from a script or a hotkey:
+
+    phonecam set lens=back zoom=2 blur=on
+    phonecam status
+
+## iPhone
+
+Every push builds an unsigned `PhoneCam.ipa` (Actions > Build and test > PhoneCam-ipa). Sign it with your own certificate:
 
     zsign -k cert.p12 -p 'PASSWORD' -m profile.mobileprovision -o signed.ipa PhoneCam.ipa
-    ideviceinstaller install signed.ipa
+    ideviceinstaller -i signed.ipa
 
-If the profile is tied to one bundle ID, add `-b that.bundle.id` to zsign.
-Never commit the certificate, profile or password.
+Never commit a certificate, profile or password.
 
-## Use
-    sudo modprobe v4l2loopback video_nr=10 exclusive_caps=1 card_label="Phone"
-    ./phonecam.sh CODE IPHONE-IP     # Wi-Fi
-    ./phonecam.sh CODE usb           # cable, uses iproxy from libusbmuxd
+## Privacy
 
-The app shows the code and IP. For 1080p, pick it in the app and put `SIZE=1920:1080` before the command.
-Keep the app open. The stream is not encrypted, so use it on a network you trust.
+Only computers you allowed can watch, and only while PhoneCam is open on the iPhone. Nothing goes to the internet.
+Video over Wi-Fi is not encrypted, so use a network you trust, or a cable.
+
+## Tests
+
+    python3 tests/test_linux.py
+
+GitHub also runs the real app in an iPhone simulator, and the Linux app with a real virtual camera and microphone.
+`phonecam.sh` is the older, simpler script and still works: `./phonecam.sh CODE usb`.

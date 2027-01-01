@@ -1,4 +1,4 @@
-name: Build IPA
+name: Build and test
 on:
   push:
     branches: [main, master]
@@ -6,13 +6,13 @@ on:
 permissions:
   contents: read
 jobs:
-  build:
+  ipa:
     runs-on: macos-latest
-    timeout-minutes: 20
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
       - run: brew install xcodegen
-      - run: xcodegen generate
+      - run: xcodebuild -version && xcodegen generate
       - name: Build unsigned app
         run: |
           xcodebuild -project PhoneCam.xcodeproj -scheme PhoneCam \
@@ -25,9 +25,64 @@ jobs:
         run: |
           mkdir Payload
           cp -R build/Build/Products/Release-iphoneos/PhoneCam.app Payload/
+          ls -l Payload/PhoneCam.app
+          plutil -p Payload/PhoneCam.app/Info.plist
           zip -qry PhoneCam.ipa Payload
       - uses: actions/upload-artifact@v4
         with:
           name: PhoneCam-ipa
           path: PhoneCam.ipa
           if-no-files-found: error
+  phone:
+    runs-on: macos-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - run: brew install xcodegen ffmpeg
+      - run: xcodegen generate
+      - name: Start a simulator
+        run: |
+          id=$(xcrun simctl list devices available | grep -E '^ +iPhone' | grep -vE 'SE|Pro|Plus|Air|e \(' | tail -1 | grep -oE '[0-9A-F-]{36}')
+          echo "SIM=$id" >> "$GITHUB_ENV"
+          xcrun simctl list devices available | grep "$id"
+          xcrun simctl boot "$id"
+          xcrun simctl bootstatus "$id" -b | tail -1
+      - name: Build for the simulator
+        run: |
+          xcodebuild -project PhoneCam.xcodeproj -scheme PhoneCam -configuration Debug \
+            -sdk iphonesimulator -destination "id=$SIM" -derivedDataPath build CODE_SIGNING_ALLOWED=NO build | tail -5
+          xcrun simctl install booted build/Build/Products/Debug-iphonesimulator/PhoneCam.app
+      - name: Test the app
+        run: python3 -u tests/test_phone.py
+      - name: Crash reports
+        if: failure()
+        run: for f in ~/Library/Logs/DiagnosticReports/PhoneCam*; do head -c 6000 "$f"; done
+      - name: Screenshots
+        if: always()
+        run: |
+          for name in live settings pairing idle; do
+            [ -f /tmp/$name.png ] || continue
+            sips -Z 900 -s format jpeg -s formatOptions 55 /tmp/$name.png --out /tmp/$name.jpg >/dev/null
+            echo "SHOT $name $(base64 -i /tmp/$name.jpg | tr -d '\n')"
+          done
+  linux:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - name: Set up camera and sound
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -qy ffmpeg v4l2loopback-dkms linux-headers-$(uname -r) linux-modules-extra-$(uname -r) \
+            pipewire pipewire-pulse wireplumber pulseaudio-utils avahi-daemon avahi-utils python3-pyqt6 dbus-user-session | tail -3
+          sudo modprobe v4l2loopback video_nr=10 exclusive_caps=1 card_label="Phone"
+          sudo chmod 666 /dev/video10
+          sudo systemctl start avahi-daemon
+      - run: python3 -u tests/test_linux.py
+      - name: Real camera, microphone and network search
+        run: |
+          export XDG_RUNTIME_DIR=$(mktemp -d)
+          dbus-run-session -- bash -c '
+            pipewire & sleep 1; wireplumber & sleep 1; pipewire-pulse & sleep 3
+            pactl info | grep "Server Name"
+            PYTHONPATH=tests python3 -u tests/test_system.py'

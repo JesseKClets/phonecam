@@ -29,4 +29,4 @@ ffmpeg -hide_banner -loglevel error \
   -fflags nobuffer -probesize 500000 -use_wallclock_as_timestamps 1 \
   -f mpjpeg -i "http://$host:8080/$code" \
   -vf "scale=$size:force_original_aspect_ratio=decrease,pad=$size:(ow-iw)/2:(oh-ih)/2,setsar=1,format=yuv420p" \
-  -fps_mode passthrough -enc_time_base 1:1000 ${FFMPEG_OUT:--f v4l2} "$device"
+  -fps_mode passthrough -threads 1 -enc_time_base 1:1000 ${FFMPEG_OUT:--f v4l2} "$device"
