@@ -47,7 +47,11 @@ final class Model: ObservableObject {
             self?.updateMicrophone()
         }
         server.onError = { [weak self] in self?.serverError = $0 }
-        server.onControl = { [weak self] patch in self?.change { $0.merge(patch) } }
+        server.onControl = { [weak self] patch in
+            // Switching cameras resets the zoom, so switch first and apply the rest after.
+            if let lens = patch["lens"] { self?.change { $0.merge(["lens": lens]) } }
+            self?.change { $0.merge(patch) }
+        }
         server.status = { [weak self] in self?.status() ?? [:] }
         server.onPairCancelled = { [weak self] in self?.pairRequest = nil }
         server.onPair = { [weak self] computer, reply in
