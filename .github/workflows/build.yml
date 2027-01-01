@@ -48,18 +48,24 @@ jobs:
           id=$(xcrun simctl list devices available | grep -E '^ +iPhone' | grep -vE 'SE|Pro|Plus|Air|e \(' | tail -1 | grep -oE '[0-9A-F-]{36}')
           echo "SIM=$id" >> "$GITHUB_ENV"
           xcrun simctl list devices available | grep "$id"
-          xcrun simctl boot "$id"
-          xcrun simctl bootstatus "$id" -b | tail -1
+          xcrun simctl boot "$id"  # keeps starting while the app builds
       - name: Build for the simulator
         run: |
+          set -o pipefail
           xcodebuild -project PhoneCam.xcodeproj -scheme PhoneCam -configuration Debug \
-            -sdk iphonesimulator -destination "id=$SIM" -derivedDataPath build CODE_SIGNING_ALLOWED=NO build | tail -5
+            -sdk iphonesimulator -destination "id=$SIM" -derivedDataPath build \
+            ARCHS=arm64 COMPILER_INDEX_STORE_ENABLE=NO CODE_SIGNING_ALLOWED=NO build | tail -5
+          xcrun simctl bootstatus "$SIM" -b | tail -1
           xcrun simctl install booted build/Build/Products/Debug-iphonesimulator/PhoneCam.app
       - name: Test the app
         run: python3 -u tests/test_phone.py
       - name: Crash reports
         if: failure()
-        run: for f in ~/Library/Logs/DiagnosticReports/PhoneCam*; do head -c 6000 "$f"; done
+        run: |
+          shopt -s nullglob
+          reports=(~/Library/Logs/DiagnosticReports/PhoneCam*)
+          echo "${#reports[@]} crash reports"
+          for f in "${reports[@]}"; do head -c 6000 "$f"; done
       - name: Screenshots
         if: always()
         run: |

@@ -31,7 +31,7 @@ struct SettingsView: View {
                 }
                 Section {
                     LabeledContent("Address", value: model.address ?? "Not on Wi-Fi")
-                    LabeledContent("Code", value: model.server.code)
+                    LabeledContent("Code", value: model.code)
                     Button("Forget paired computers", role: .destructive) { confirmForget = true }
                 } header: {
                     Text("Computer")
@@ -45,7 +45,7 @@ struct SettingsView: View {
             .confirmationDialog("Forget paired computers?", isPresented: $confirmForget, titleVisibility: .visible) {
                 Button("Forget", role: .destructive) { model.server.forgetComputers() }
             } message: {
-                Text("They will have to ask for permission again.")
+                Text("They will have to ask for permission again. The code changes too.")
             }
         }
         .presentationDetents([.medium, .large])

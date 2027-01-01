@@ -14,6 +14,7 @@ final class Model: ObservableObject {
     @Published private(set) var capabilities = Capabilities()
     @Published private(set) var demand = Demand()
     @Published private(set) var address: String?
+    @Published private(set) var code = ""
     @Published private(set) var cameraError: String?
     @Published private(set) var serverError: String?
     @Published private(set) var micError: String?
@@ -46,6 +47,8 @@ final class Model: ObservableObject {
             self?.demand = $0
             self?.updateMicrophone()
         }
+        code = server.code
+        server.onCode = { [weak self] in self?.code = $0 }
         server.onError = { [weak self] in self?.serverError = $0 }
         server.onControl = { [weak self] patch in
             // Switching cameras resets the zoom, so switch first and apply the rest after.
