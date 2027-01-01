@@ -29,7 +29,7 @@ Without a window: `phonecam run`. To change settings from a script or a hotkey:
 
 ## iPhone
 
-Every push builds an unsigned `PhoneCam.ipa` (Actions > Build and test > PhoneCam-ipa). Sign it with your own certificate:
+Download the unsigned `PhoneCam.ipa` from [Releases](https://github.com/JesseKClets/phonecam/releases) and sign it with your own certificate:
 
     zsign -k cert.p12 -p 'PASSWORD' -m profile.mobileprovision -o signed.ipa PhoneCam.ipa
     ideviceinstaller -i signed.ipa
@@ -45,5 +45,5 @@ Video over Wi-Fi is not encrypted, so use a network you trust, or a cable.
 
     python3 tests/test_linux.py
 
-GitHub also runs the real app in an iPhone simulator, and the Linux app with a real virtual camera and microphone.
+GitHub also runs the Linux app with a real virtual camera and microphone. The iPhone simulator test is started by hand.
 `phonecam.sh` is the older, simpler script and still works: `./phonecam.sh CODE usb`.
